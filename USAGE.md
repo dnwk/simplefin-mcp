@@ -10,7 +10,7 @@ server into goose, troubleshooting. For the security model, see
 2. [Getting your Access URL](#2-getting-your-access-url)
 3. [Installing the server with goose](#3-installing-the-server-with-goose)
 4. [Verifying and using the tools](#4-verifying-and-using-the-tools)
-5. [Secret storage option (env_keys)](#5-secret-storage-option-env_keys)
+5. [Secret storage options](#5-secret-storage-options)
 6. [Scheduling automated reviews](#6-scheduling-automated-reviews)
 7. [Using in other MCP clients](#7-using-in-other-mcp-clients)
 8. [Troubleshooting](#8-troubleshooting)
@@ -112,6 +112,9 @@ access URL isn't configured. Fix: start a new session, or in the live session
 ask goose to disable → re-enable the simplefin extension (verified on
 goose 1.60.2, Windows).
 
+Prefer not to put the Access URL in the config file at all? Jump to
+[Section 5 — Secret storage options](#5-secret-storage-options).
+
 ## 4. Verifying and using the tools
 
 New goose session, then ask: `check my SimpleFIN connection`
@@ -157,10 +160,23 @@ store it in chat.
 No arguments. Probes `GET /info` (unauthenticated) and a balances-only
 `/accounts` (authenticated). Reports `ok`, `versions`, `account_count`.
 
-## 5. Secret storage option (env_keys)
+## 5. Secret storage options
 
-To keep the Access URL out of `config.yaml` entirely, use goose's encrypted
-secret storage and reference only the key name:
+Both options keep the Access URL out of `config.yaml`: the extension config
+(and the per-session extension snapshots goose saves) only ever contains the
+key *name*, and the value is resolved when goose starts the server.
+
+### Option 1 — OS user environment variable (fresh installs)
+
+Store the value once in your user environment:
+
+| OS | One-time setup |
+| --- | --- |
+| Windows | `setx SIMPLEFIN_ACCESS_URL "<access_url>"` |
+| macOS | `echo 'export SIMPLEFIN_ACCESS_URL="<access_url>"' >> ~/.zshrc` then `source ~/.zshrc` |
+| Linux | add `export SIMPLEFIN_ACCESS_URL="<access_url>"` to `~/.profile` and start a new shell |
+
+and reference it by name in the extension config:
 
 ```yaml
 extensions:
@@ -170,13 +186,29 @@ extensions:
     args: ["--directory", "/path/to/simplefin-mcp", "run", "simplefin-mcp"]
     enabled: true
     type: stdio
+    envs: {}
     env_keys: [SIMPLEFIN_ACCESS_URL]
     timeout: 300
 ```
 
-Then store the value once in goose's secure storage (see the goose docs for the
-secrets commands in your version — `goose configure` also reaches secure
-storage). The config file then contains no bank credentials at all.
+Notes:
+
+- Environment variables only reach processes started *after* the change, so
+  fully restart goose once (quit the Desktop app, not just the chat window).
+  `setx` broadcasts the change to the OS, but apps that were already running
+  never see it until restarted.
+- Rotating the credential later is just: overwrite the variable, restart
+  goose. No config edits.
+- If a session was started before the variable existed, its extension
+  subprocess came up without it. Start a new session, or disable → re-enable
+  the extension in the live session to respawn it.
+
+### Option 2 — goose secret storage
+
+Same `env_keys` config as above; store the value in goose's secure storage
+instead of the OS environment (see the goose docs for the secrets commands in
+your version — `goose configure` also reaches secure storage). The config file
+then contains no bank credentials at all.
 
 ## 6. Scheduling automated reviews
 
@@ -189,7 +221,7 @@ goose schedule add recipes/weekly-spending-review/recipe.yaml --cron "0 8 * * FR
 ```
 
 The recipe uses `env_keys: [SIMPLEFIN_ACCESS_URL]`, so credentials resolve from
-goose's secret storage at run time and the recipe file stays shareable.
+goose's environment or secret storage at run time and the recipe file stays shareable.
 
 ## 7. Using in other MCP clients
 
